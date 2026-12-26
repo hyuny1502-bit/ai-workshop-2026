@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>업무 격파 프로젝트</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#101c2e;color:#f5f8ff;font-family:system-ui,'Malgun Gothic',sans-serif}main{max-width:920px;margin:auto;padding:24px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}small{color:#a9bdd7;letter-spacing:2px}h1{margin:8px 0;font-size:clamp(24px,4vw,38px)}p{color:#c5d4e6;line-height:1.6}canvas{display:block;width:100%;height:auto;background:#192b43;border:1px solid #526780;border-radius:12px;touch-action:none}button{font:inherit;font-weight:bold;padding:12px 20px;border:0;border-radius:8px;background:#a9e6d3;color:#102b29;cursor:pointer}button:focus-visible{outline:3px solid #ffd46b}#status{min-height:28px;font-weight:bold}footer{font-size:13px;color:#a9bdd7;margin-top:16px}.controls{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}</style></head>
+<body><main><header><div><small>AI WORKSHOP 2026 / LAB 01</small><h1>업무 격파 프로젝트</h1></div><strong id="mode"></strong></header><p>업무 벽돌을 모두 깨 보세요. 마우스 이동 또는 ← → 방향키로 조작합니다.</p><div class="controls"><button id="start">시작</button><button id="reset">다시 시작</button><button id="pause">일시정지 / 계속</button></div><div id="status" role="status" aria-live="polite"></div><canvas id="board" width="840" height="480" aria-label="업무 벽돌깨기 게임"></canvas><footer>생성형 AI를 활용한 대학 행정 실무 · 오프라인 실행 · 외부 데이터 전송 없음</footer></main>
+<script>
+'use strict';
+// 실습: 아래 설정값을 바꾸거나 AI에게 전체 코드 수정을 요청하세요.
+const CONFIG = {"name": "V1.0 기본", "width": 350, "count": 1, "auto": false, "color": "#a9e6d3"};
+const labels=['보고서','공문 작성','회의 준비','자료 취합','예산 집행','통계 분석','민원 처리','결재 요청','규정 검토','엑셀 정리','성과 관리','계획 수립','자료 검증','메일 회신','업무 연락'];
+const canvas=document.getElementById('board'), ctx=canvas.getContext('2d'), W=canvas.width,H=canvas.height;
+const status=document.getElementById('status'); document.getElementById('mode').textContent=CONFIG.name;
+const paddle={x:0,y:H-34,w:Math.min(W,CONFIG.width),h:18};
+let bricks=[],balls=[],state='ready',keys=new Set(),last=0,acc=0;
+function reset(){state='ready';keys.clear();paddle.x=(W-paddle.w)/2;bricks=labels.map((label,i)=>({label,x:15+(i%5)*164,y:20+Math.floor(i/5)*42,w:154,h:34,alive:true}));balls=Array.from({length:CONFIG.count},(_,i)=>({x:W/2+(i-(CONFIG.count-1)/2)*34,y:H-70,r:8,vx:[170,-195,235][i%3],vy:-250}));update();draw();}
+function update(){const n=bricks.filter(b=>!b.alive).length;status.textContent=`격파 ${n} / ${bricks.length} · `+({ready:'시작 버튼을 누르세요',running:'진행 중',paused:'일시정지',won:'모든 업무 격파 완료!',lost:'게임 종료 — 다시 시작해 보세요'}[state]);}
+function start(){if(state==='won'||state==='lost')reset();if(state==='ready'||state==='paused'){state='running';update();}}
+function pause(){if(state==='running')state='paused';else if(state==='paused')state='running';update();}
+function move(x){paddle.x=Math.max(0,Math.min(W-paddle.w,x-paddle.w/2));}
+canvas.addEventListener('pointermove',e=>{if(!CONFIG.auto){const r=canvas.getBoundingClientRect();move((e.clientX-r.left)*W/r.width);}});
+window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();keys.add(e.key);}});window.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('blur',()=>{keys.clear();if(state==='running')pause();});
+document.getElementById('start').onclick=start;document.getElementById('reset').onclick=()=>{reset();start();};document.getElementById('pause').onclick=pause;
+function step(dt){if(state!=='running')return;if(CONFIG.auto&&balls.length){const target=balls.reduce((a,b)=>a.y>b.y?a:b);move(target.x);}else{move(paddle.x+paddle.w/2+((keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0))*520*dt);}
+for(const b of balls){const ox=b.x,oy=b.y;b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.x-b.r<0){b.x=b.r;b.vx=Math.abs(b.vx);}if(b.x+b.r>W){b.x=W-b.r;b.vx=-Math.abs(b.vx);}if(b.y-b.r<0){b.y=b.r;b.vy=Math.abs(b.vy);}
+if(b.vy>0&&oy+b.r<=paddle.y&&b.y+b.r>=paddle.y&&b.x+b.r>=paddle.x&&b.x-b.r<=paddle.x+paddle.w){b.y=paddle.y-b.r;b.vy=-Math.abs(b.vy);const offset=(b.x-paddle.x-paddle.w/2)/(paddle.w/2);b.vx=Math.max(-320,Math.min(320,b.vx+offset*90));if(Math.abs(b.vx)<45)b.vx=b.vx<0?-45:45;}
+for(const r of bricks){if(!r.alive)continue;const nx=Math.max(r.x,Math.min(r.x+r.w,b.x)),ny=Math.max(r.y,Math.min(r.y+r.h,b.y));if((b.x-nx)**2+(b.y-ny)**2<=b.r*b.r){r.alive=false;if(oy-b.r>=r.y+r.h){b.y=r.y+r.h+b.r;b.vy=Math.abs(b.vy);}else if(oy+b.r<=r.y){b.y=r.y-b.r;b.vy=-Math.abs(b.vy);}else if(ox+b.r<=r.x){b.x=r.x-b.r;b.vx=-Math.abs(b.vx);}else if(ox-b.r>=r.x+r.w){b.x=r.x+r.w+b.r;b.vx=Math.abs(b.vx);}else{b.x=ox;b.y=oy;b.vy=-b.vy;}update();break;}}}
+balls=balls.filter(b=>b.y-b.r<=H);if(bricks.every(b=>!b.alive)){state='won';update();}else if(!balls.length){state='lost';update();}}
+function draw(){ctx.clearRect(0,0,W,H);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 17px system-ui, sans-serif';for(const [i,r] of bricks.entries()){if(!r.alive)continue;ctx.fillStyle=['#426c9b','#267b70','#7565a0','#94682f','#426a89'][i%5];ctx.fillRect(r.x,r.y,r.w,r.h);ctx.fillStyle='#fff';ctx.fillText(r.label,r.x+r.w/2,r.y+r.h/2);}ctx.fillStyle=CONFIG.color;ctx.fillRect(paddle.x,paddle.y,paddle.w,paddle.h);ctx.fillStyle='#102b29';ctx.font='bold 13px system-ui,sans-serif';ctx.fillText('AI + 나',paddle.x+paddle.w/2,paddle.y+paddle.h/2);for(const b of balls){ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.fillStyle='#ffd46b';ctx.fill();}}
+function frame(t){if(!last)last=t;acc+=Math.min((t-last)/1000,.05);last=t;while(acc>=1/240){step(1/240);acc-=1/240;}draw();requestAnimationFrame(frame);}reset();requestAnimationFrame(frame);
+</script></body></html>
